@@ -4,6 +4,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import numpy.typing as npt
 from delta import imgops
 from delta.config import Config, ModelConfig
 from delta.imgops import Image
@@ -109,3 +110,32 @@ def shift_image(image: Image, dx: int, dy: int) -> Image:
     return np.asarray(
         imgops.affine_transform(image, shift=(-dx, -dy), order=1), dtype=np.float32
     )
+
+
+class FakeModel:
+    """
+    Stand-in for the segmentation U-Net: logits = input - 0.5.
+
+    The mask DeLTA makes from these logits is ``input > 0.5`` (area-filtered).
+    Inputs of every call are recorded in `calls`.
+    """
+
+    def __init__(self) -> None:
+        self.calls: list[npt.NDArray[np.float32]] = []
+
+    def predict_on_batch(self, x: npt.NDArray[np.float32], /) -> npt.ArrayLike:
+        """
+        Return ``x - 0.5`` and record `x`.
+
+        Parameters
+        ----------
+        x : np.ndarray
+            Batch of inputs.
+
+        Returns
+        -------
+        np.ndarray
+            Fake logits, same shape as `x`.
+        """
+        self.calls.append(x.copy())
+        return (x - 0.5).astype(np.float32)

@@ -27,24 +27,13 @@ from delta_rt.segment import (
     store_segmentation,
 )
 
-from ._support import make_config, synthetic_texture
+from ._support import FakeModel, make_config, synthetic_texture
 
 CONFIG = make_config()
 SEG = CONFIG.models["seg"]
 # Seg target size is (256, 32): the first ROI is resized to it, the other two
 # are split into overlapping windows.
 SHAPES = [(207, 23), (300, 50), (250, 32)]
-
-
-class FakeModel:
-    """Logits = input - 0.5, so the mask is ``input > 0.5``."""
-
-    def __init__(self) -> None:
-        self.calls: list[npt.NDArray[np.float32]] = []
-
-    def predict_on_batch(self, x: npt.NDArray[np.float32], /) -> npt.ArrayLike:
-        self.calls.append(x.copy())
-        return (x - 0.5).astype(np.float32)
 
 
 def delta_roi(image: Image) -> ROI:
