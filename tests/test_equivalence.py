@@ -15,7 +15,12 @@ from delta.config import Config
 from delta.imgops import CroppingBox
 from delta.pipeline import Position
 
-from delta_rt.preprocess import FramePreprocessor, ProcessedFrame
+from delta_rt.preprocess import (
+    FramePreprocessor,
+    ProcessedFrame,
+    crop,
+    normalize_frame,
+)
 
 from ._support import make_config
 
@@ -53,6 +58,9 @@ def assert_equivalent(
         fluo = roi.fluo_stack.to_numpy()
         for t, result in enumerate(results):
             assert result.rois[iroi].image.dtype == images.dtype
+            np.testing.assert_array_equal(
+                normalize_frame(crop(result.corrected, roi.box)), images[t]
+            )
             np.testing.assert_array_equal(result.rois[iroi].image, images[t])
             np.testing.assert_array_equal(result.rois[iroi].fluo[1], fluo[t, 0])
 

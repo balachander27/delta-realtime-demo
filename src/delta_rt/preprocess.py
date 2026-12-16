@@ -273,20 +273,39 @@ class DriftMatchError(RuntimeError):
     ----------
     frame_index : int
         Index of the rejected frame, counting processed frames from 0.
-    reason : str
-        Human-readable explanation, suitable for display.
+    reasons : Sequence[str]
+        Human-readable reasons for rejecting the estimate, most important
+        first, as returned by :py:meth:`DriftCheck.reasons`. Must not be empty.
     estimate : DriftEstimate
         The rejected estimate.
+
+    Raises
+    ------
+    TypeError
+        If `reasons` is a single string instead of a sequence of strings.
+    ValueError
+        If `reasons` is empty.
     """
 
-    def __init__(self, frame_index: int, reason: str, estimate: DriftEstimate) -> None:
-        super().__init__(f"Drift match failed on frame {frame_index}: {reason}")
+    def __init__(
+        self, frame_index: int, reasons: Sequence[str], estimate: DriftEstimate
+    ) -> None:
+        if isinstance(reasons, str):
+            msg = "reasons must be a sequence of strings, not a single string."
+            raise TypeError(msg)
+        if not reasons:
+            msg = "At least one reason is required."
+            raise ValueError(msg)
         self.frame_index = frame_index
         """Index of the rejected frame, counting processed frames from 0."""
-        self.reason = reason
-        """Human-readable explanation, suitable for display."""
+        self.reasons = tuple(reasons)
+        """Reasons for rejecting the estimate, most important first. Short
+        enough for display one at a time."""
+        self.reason = "; ".join(self.reasons)
+        """All reasons joined with ``"; "``, for logs."""
         self.estimate = estimate
         """The rejected estimate."""
+        super().__init__(f"Drift match failed on frame {frame_index}: {self.reason}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -311,6 +330,9 @@ class ProcessedFrame:
     """Channels acquired in this frame (always includes 0)."""
     drift: DriftEstimate | None
     """Drift of this frame, or None if drift correction is disabled."""
+    corrected: Image
+    """Phase-contrast channel of the whole frame after rotation and drift
+    correction, before cropping and normalisation (float32 in [0, 1])."""
     rois: tuple[RoiFrame, ...]
     """Preprocessed images, one per ROI, in the order of
     `FramePreprocessor.roi_boxes`."""
@@ -592,7 +614,7 @@ class FramePreprocessor:
             drift = estimate_drift(planes[0], self._drift_box, self._template)
             reasons = self._drift_check.reasons(drift, self._last_drift)
             if reasons:
-                raise DriftMatchError(index, "; ".join(reasons), drift)
+                raise DriftMatchError(index, reasons, drift)
             shift = drift.shift
             planes = {
                 c: imgops.affine_transform(p, shift=shift, order=1)
@@ -609,10 +631,17 @@ class FramePreprocessor:
             )
             for box in self._roi_boxes
         )
+        corrected = planes[0]
+        if np.shares_memory(corrected, frame):  # float32 input, no correction
+            corrected = corrected.copy()
         for c in channels:
             self._last_acquired[c] = index
         return ProcessedFrame(
-            index=index, acquired=frozenset(channels), drift=drift, rois=rois
+            index=index,
+            acquired=frozenset(channels),
+            drift=drift,
+            corrected=corrected,
+            rois=rois,
         )
 
     def _check_acquired(self, acquired: Collection[int] | None) -> tuple[int, ...]:

@@ -45,9 +45,14 @@ for frame, acquired in acquire():  # your code: (channels, y, x) frames as they 
   which are rescaled the way DeLTA's reader rescales them.
 - **`acquired`** lists the channels present in a frame. Planes of the other
   channels are never read. Channel 0 is required.
-- **Each processed frame** is a `ProcessedFrame(index, acquired, drift, rois)`.
-  Each ROI is a `RoiFrame(image, fluo)`, where `fluo` maps channel index to
-  image and holds only the channels acquired in that frame.
+- **Each processed frame** is a `ProcessedFrame(index, acquired, drift,
+  corrected, rois)`. `corrected` is the whole phase-contrast frame after
+  rotation and drift correction, for display. Each ROI is a
+  `RoiFrame(image, fluo)`, where `fluo` maps channel index to image and holds
+  only the channels acquired in that frame.
+- **`DriftMatchError`** has `frame_index`, `reasons` (a tuple, most important
+  first, each short enough to display), `reason` (all of them joined, for logs)
+  and the rejected `estimate`.
 - **ROIs:** without a `rois` model in the config, there is one full-frame ROI,
   as in DeLTA.
 - **Speed:** `process()` plus `buffers.push()` takes about 7 ms for a 520×696

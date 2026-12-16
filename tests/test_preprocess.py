@@ -68,6 +68,7 @@ def test_rotation_is_applied_to_every_channel() -> None:
     rotated = [
         imgops.affine_transform(p, angle=pre.angle, order=1) for p in (PHASE, FLUO)
     ]
+    np.testing.assert_array_equal(result.corrected, rotated[0])
     np.testing.assert_array_equal(result.rois[0].image, normalize_frame(rotated[0]))
     np.testing.assert_array_equal(result.rois[0].fluo[1], rotated[1])
 
@@ -98,6 +99,7 @@ def test_recovers_synthetic_drift_exactly(shift: tuple[int, int]) -> None:
     # Away from the replicated borders, the corrected content is the reference.
     m = 10
     np.testing.assert_array_equal(result.rois[0].fluo[1][m:-m, m:-m], FLUO[m:-m, m:-m])
+    np.testing.assert_array_equal(result.corrected[m:-m, m:-m], PHASE[m:-m, m:-m])
 
 
 def test_drift_correction_disabled() -> None:
@@ -109,8 +111,19 @@ def test_drift_correction_disabled() -> None:
     assert pre.drift_box is None
     assert pre.template is None
     assert result.drift is None
+    np.testing.assert_array_equal(result.corrected, frame[0])
     np.testing.assert_array_equal(result.rois[0].image, normalize_frame(frame[0]))
     np.testing.assert_array_equal(result.rois[0].fluo[1], frame[1])
+
+
+def test_corrected_frame_is_not_a_view_of_the_input() -> None:
+    pre = make(make_config(correct_rotation=False, correct_drift=False))
+    frame = frame_of()
+
+    result = pre.process(frame)
+    frame[0] = 0
+
+    np.testing.assert_array_equal(result.corrected, PHASE)
 
 
 def test_indices_count_processed_frames() -> None:
@@ -207,7 +220,8 @@ def test_drift_failure_raises_and_leaves_state_unchanged(bad_frame: Image) -> No
         pre.process(bad_frame)
 
     assert excinfo.value.frame_index == 1
-    assert "low match score" in excinfo.value.reason
+    assert excinfo.value.reasons[0].startswith("low match score")
+    assert excinfo.value.reason == "; ".join(excinfo.value.reasons)
     assert pre.frames_seen == 2
     assert pre.last_drift == (1, 1)
     assert pre.last_acquired == {0: 0, 1: 0}

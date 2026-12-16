@@ -141,12 +141,20 @@ def test_check_rejects_invalid_parameters(make_check: Callable[[], DriftCheck]) 
 
 
 def test_drift_match_error_carries_details() -> None:
-    error = DriftMatchError(7, "low match score 0.100 (minimum 0.800)", GOOD)
+    reasons = ["low match score 0.100 (minimum 0.800)", "drift (5, 0) is at the edge"]
+    error = DriftMatchError(7, reasons, GOOD)
 
     assert error.frame_index == 7
-    assert error.reason == "low match score 0.100 (minimum 0.800)"
-    assert error.estimate is GOOD
-    assert (
-        str(error)
-        == "Drift match failed on frame 7: low match score 0.100 (minimum 0.800)"
+    assert error.reasons == tuple(reasons)
+    assert error.reason == (
+        "low match score 0.100 (minimum 0.800); drift (5, 0) is at the edge"
     )
+    assert error.estimate is GOOD
+    assert str(error) == f"Drift match failed on frame 7: {error.reason}"
+
+
+def test_drift_match_error_needs_a_sequence_of_reasons() -> None:
+    with pytest.raises(ValueError, match="At least one reason"):
+        DriftMatchError(0, [], GOOD)
+    with pytest.raises(TypeError, match="not a single string"):
+        DriftMatchError(0, "low match score", GOOD)
