@@ -66,4 +66,6 @@ jobs:
           path: ~/.cache/delta-realtime-demo
           key: delta-microscopy-3.0.0-sdist
       - run: uv sync --locked ${{ matrix.extra-args }}
-      - run: uv run --no-sync pytest --cov --cov-report=term-missing
+      # Slow tests need DeLTA's models from Google Drive (~250 MB); an outage
+      # there must not fail CI. They are deselected by default; this says so.
+      - run: uv run --no-sync pytest -m "not slow" --cov --cov-report=term-missing
