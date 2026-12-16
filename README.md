@@ -153,12 +153,17 @@ Python 3.12 or later, with [uv](https://docs.astral.sh/uv/):
 
 ```sh
 uv sync                        # project + dev tools from uv.lock
+uv sync --extra demo           # also napari + PyQt6 for the live demo
 uv run pytest                  # full suite, with coverage via --cov
 uv run pytest -m "not movie"   # offline: skip tests that need the test movie
 uv run ruff check . && uv run ruff format --check .
 uv run mypy                    # --strict
 uv run pre-commit install      # run ruff and mypy on every commit
 ```
+
+`uv sync` makes `.venv` match `uv.lock` exactly, so it uninstalls anything the
+lockfile doesn't list, including the `demo` extra if you leave out
+`--extra demo`. Add `--inexact` to keep other packages you installed yourself.
 
 **Test data.** The first run of the `movie` tests downloads DeLTA 3.0.0's
 sdist from PyPI (76 MB, SHA-256 pinned) and extracts only the test movie and

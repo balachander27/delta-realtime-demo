@@ -24,6 +24,10 @@ dependencies = [
     "opencv-python-headless>=4.8,<5",
 ]
 
+[project.optional-dependencies]
+# The live napari demo (scripts/demo.py). Not needed by delta_rt itself.
+demo = ["napari[pyqt6]>=0.10,<0.11"]
+
 [dependency-groups]
 dev = [
     "mypy==2.4.1",
