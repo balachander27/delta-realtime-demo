@@ -109,6 +109,12 @@ minversion = "9"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers"]
 xfail_strict = true
+filterwarnings = [
+    # netCDF4 1.7.2 (DeLTA pins netcdf4<1.7.3) was built against older numpy
+    # headers. The Cython size check only warns because numpy's ndarray grew,
+    # which is safe; numpy ignores this exact warning itself, pytest re-enables it.
+    'ignore:numpy\.ndarray size changed, may indicate binary incompatibility\. Expected 16 from C header, got 96 from PyObject:RuntimeWarning',
+]
 markers = [
     "movie: needs DeLTA's test movie (76 MB download on first use, then cached)",
 ]
