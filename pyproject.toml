@@ -58,6 +58,8 @@ ignore = [
     "PLR09",
     # Line too long (handled by the formatter)
     "line-too-long",
+    # Documenting exceptions raised by helpers is intended (numpydoc practice)
+    "docstring-extraneous-exception",
     # Rules that don't play well with ruff format
     "missing-trailing-comma",
     "single-line-implicit-string-concatenation",

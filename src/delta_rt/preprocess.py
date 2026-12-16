@@ -441,7 +441,7 @@ class FramePreprocessor:
             the drift template is empty.
         TypeError
             If `reference` has an unsupported dtype.
-        """  # ruff: ignore[docstring-extraneous-exception]
+        """
         if reference.ndim != 2:
             msg = f"The reference must be a 2D image, got shape {reference.shape}."
             raise ValueError(msg)
@@ -567,7 +567,7 @@ class FramePreprocessor:
             If the drift of the frame cannot be estimated reliably (see
             `drift_check`). The frame consumes an index but nothing else
             changes, so processing can continue with the next frame.
-        """  # ruff: ignore[docstring-extraneous-exception]
+        """
         expected_shape = (self._n_channels, *self._frame_shape)
         if frame.shape != expected_shape:
             msg = f"Expected a frame of shape {expected_shape}, got {frame.shape}."
