@@ -185,3 +185,7 @@ tests/test_movie_drift.py    injected drift on real frames, failure cases
 tests/test_*.py              unit tests on synthetic data (offline)
 tests/conftest.py            test-movie download fixture
 ```
+
+## License
+
+MIT, the same as DeLTA. See [LICENSE](LICENSE).
