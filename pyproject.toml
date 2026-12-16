@@ -113,7 +113,8 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 minversion = "9"
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-config", "--strict-markers"]
+# Slow tests are opt-in: `pytest -m slow` (a later -m replaces this one).
+addopts = ["-ra", "--strict-config", "--strict-markers", "-m", "not slow"]
 xfail_strict = true
 filterwarnings = [
     # netCDF4 1.7.2 (DeLTA pins netcdf4<1.7.3) was built against older numpy
@@ -123,6 +124,7 @@ filterwarnings = [
 ]
 markers = [
     "movie: needs DeLTA's test movie (76 MB download on first use, then cached)",
+    "slow: needs DeLTA's ROI and segmentation models (about 250 MB from Google Drive on first use, then cached) and runs them; deselected unless run with -m slow",
 ]
 
 [tool.coverage.run]
