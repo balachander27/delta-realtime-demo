@@ -8,13 +8,18 @@ at a time, as frames arrive from the microscope.
 
 import logging
 import math
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Self
 
 import cv2
 import numpy as np
 import numpy.typing as npt
+from delta import imgops
+from delta.config import Config
 from delta.imgops import CroppingBox, Image, to_integer_values
+from delta.pipeline import Position
 
 LOGGER = logging.getLogger(__name__)
 
@@ -280,3 +285,383 @@ class DriftMatchError(RuntimeError):
         """Human-readable explanation, suitable for display."""
         self.estimate = estimate
         """The rejected estimate."""
+
+
+@dataclass(frozen=True, slots=True)
+class RoiFrame:
+    """Preprocessed images of one ROI for one frame."""
+
+    image: Image
+    """Phase-contrast image (channel 0), min-max normalised to [0, 1]."""
+    fluo: Mapping[int, Image]
+    """Fluorescence images by channel index, for the channels acquired in this
+    frame only. Values are not normalised, as in DeLTA's ``ROI.fluo_stack``."""
+
+
+@dataclass(frozen=True, slots=True)
+class ProcessedFrame:
+    """Result of preprocessing one frame."""
+
+    index: int
+    """Index of the frame, counting calls to `FramePreprocessor.process` from 0
+    (frames rejected for drift included)."""
+    acquired: frozenset[int]
+    """Channels acquired in this frame (always includes 0)."""
+    drift: DriftEstimate | None
+    """Drift of this frame, or None if drift correction is disabled."""
+    rois: tuple[RoiFrame, ...]
+    """Preprocessed images, one per ROI, in the order of
+    `FramePreprocessor.roi_boxes`."""
+
+
+class FramePreprocessor:
+    """
+    Preprocess microscopy frames one at a time, as they are acquired.
+
+    Applies the same corrections as DeLTA's batch
+    :py:meth:`delta.pipeline.Position.preprocess`: rotation, drift correction
+    against a fixed reference, cropping into ROIs, and per-frame min-max
+    normalisation of the phase-contrast channel. Everything that depends on
+    the reference frame (rotation angle, ROI boxes, drift template) is computed
+    once, usually with :py:meth:`from_reference`.
+
+    Parameters
+    ----------
+    frame_shape : tuple[int, int]
+        Shape ``(y, x)`` of the incoming frames.
+    n_channels : int
+        Number of channels per frame. Channel 0 is phase contrast, the others
+        are fluorescence.
+    roi_boxes : Sequence[CroppingBox]
+        ROI boxes, in the rotated frame coordinates.
+    angle : float | None
+        Rotation correction angle in degrees, or None to disable rotation
+        correction.
+    drift_box : CroppingBox | None
+        Box where `template` was cut from the reference, or None to disable
+        drift correction.
+    template : Image | None
+        Drift template, or None to disable drift correction.
+    drift_check : DriftCheck
+        Rules for rejecting unreliable drift estimates.
+
+    Raises
+    ------
+    ValueError
+        If the arguments are inconsistent.
+    """
+
+    def __init__(
+        self,
+        *,
+        frame_shape: tuple[int, int],
+        n_channels: int,
+        roi_boxes: Sequence[CroppingBox],
+        angle: float | None,
+        drift_box: CroppingBox | None,
+        template: Image | None,
+        drift_check: DriftCheck | None = None,
+    ) -> None:
+        if n_channels < 1:
+            msg = f"`n_channels` must be at least 1, got {n_channels}."
+            raise ValueError(msg)
+        if not roi_boxes:
+            msg = "At least one ROI box is required."
+            raise ValueError(msg)
+        height, width = frame_shape
+        for box in roi_boxes:
+            if box.shape[0] <= 0 or box.shape[1] <= 0:
+                msg = f"ROI {box} must have a positive size."
+                raise ValueError(msg)
+            if box.ytl >= height or box.ybr <= 0 or box.xtl >= width or box.xbr <= 0:
+                msg = f"ROI {box} does not overlap frames of shape {frame_shape}."
+                raise ValueError(msg)
+        if (drift_box is None) != (template is None):
+            msg = "`drift_box` and `template` must be both given or both None."
+            raise ValueError(msg)
+        if template is not None:
+            if template.ndim != 2 or template.size == 0:
+                msg = f"The drift template must be a non-empty 2D image, got shape {template.shape}."
+                raise ValueError(msg)
+            template = template.copy()
+            template.flags.writeable = False
+
+        self._frame_shape = (height, width)
+        self._n_channels = n_channels
+        self._roi_boxes = tuple(roi_boxes)
+        self._angle = angle
+        self._drift_box = drift_box
+        self._template = template
+        self._drift_check = drift_check if drift_check is not None else DriftCheck()
+        self._next_index = 0
+        self._last_drift: tuple[int, int] | None = None
+        self._last_acquired: dict[int, int] = {}
+
+    @classmethod
+    def from_reference(
+        cls,
+        reference: npt.NDArray[Any],
+        config: Config,
+        *,
+        n_channels: int = 1,
+        drift_check: DriftCheck | None = None,
+    ) -> Self:
+        """
+        Set up a preprocessor from a reference frame, as DeLTA does in batch.
+
+        Follows :py:meth:`delta.pipeline.Position.preprocess`: compute the
+        rotation angle with :py:func:`delta.imgops.deskew`, rotate the
+        reference, detect ROIs with the ``rois`` model if the configuration has
+        one (otherwise use one full-frame ROI), and cut the drift template with
+        :py:func:`delta.imgops.drift_template`.
+
+        Parameters
+        ----------
+        reference : np.ndarray
+            2D phase-contrast image of the reference frame (usually the first
+            frame), either float with values in [0, 1] or uint8/uint16/uint32.
+        config : Config
+            DeLTA configuration. ``correct_rotation``, ``correct_drift``,
+            ``whole_frame_drift`` and the presence of a ``rois`` model are used.
+        n_channels : int
+            Number of channels in the incoming frames.
+        drift_check : DriftCheck | None
+            Rules for rejecting unreliable drift estimates. Defaults to
+            ``DriftCheck()``.
+
+        Returns
+        -------
+        FramePreprocessor
+            Preprocessor ready for :py:meth:`process`.
+
+        Raises
+        ------
+        ValueError
+            If `reference` is not a valid 2D image, if no ROI is detected, or if
+            the drift template is empty.
+        TypeError
+            If `reference` has an unsupported dtype.
+        """  # ruff: ignore[docstring-extraneous-exception]
+        if reference.ndim != 2:
+            msg = f"The reference must be a 2D image, got shape {reference.shape}."
+            raise ValueError(msg)
+        image = _as_unit_float(reference, "reference")
+
+        angle = None
+        if config.correct_rotation:
+            angle = imgops.deskew(image)
+            LOGGER.info("Rotation correction: %.2f degrees", angle)
+            image = imgops.affine_transform(image, angle=angle, order=1)
+
+        if "rois" in config.models:
+            roi_boxes = Position.find_roi_boxes(image, config)
+            if not roi_boxes:
+                msg = "No ROI detected in the reference frame."
+                raise ValueError(msg)
+        else:
+            roi_boxes = [CroppingBox.full(image)]
+        LOGGER.info("%d ROI(s) detected.", len(roi_boxes))
+
+        drift_box = template = None
+        if config.correct_drift:
+            drift_box, template_ = imgops.drift_template(
+                roi_boxes, image, whole_frame=config.whole_frame_drift
+            )
+            template = np.asarray(template_, dtype=np.float32)
+            if template.size == 0:
+                msg = (
+                    f"The drift template ({drift_box}) is empty: the ROIs leave "
+                    "no room above them. Set `whole_frame_drift` in the config."
+                )
+                raise ValueError(msg)
+
+        return cls(
+            frame_shape=(image.shape[0], image.shape[1]),
+            n_channels=n_channels,
+            roi_boxes=roi_boxes,
+            angle=angle,
+            drift_box=drift_box,
+            template=template,
+            drift_check=drift_check,
+        )
+
+    @property
+    def frame_shape(self) -> tuple[int, int]:
+        """Shape ``(y, x)`` of the incoming frames."""
+        return self._frame_shape
+
+    @property
+    def n_channels(self) -> int:
+        """Number of channels per frame."""
+        return self._n_channels
+
+    @property
+    def angle(self) -> float | None:
+        """Rotation correction angle in degrees, or None if disabled."""
+        return self._angle
+
+    @property
+    def roi_boxes(self) -> tuple[CroppingBox, ...]:
+        """ROI boxes, in the rotated frame coordinates."""
+        return self._roi_boxes
+
+    @property
+    def drift_box(self) -> CroppingBox | None:
+        """Box of the drift template in the reference, or None if disabled."""
+        return self._drift_box
+
+    @property
+    def template(self) -> Image | None:
+        """Read-only drift template, or None if drift correction is disabled."""
+        return self._template
+
+    @property
+    def drift_check(self) -> DriftCheck:
+        """Rules for rejecting unreliable drift estimates."""
+        return self._drift_check
+
+    @property
+    def frames_seen(self) -> int:
+        """Number of frames passed to :py:meth:`process`, rejected ones included."""
+        return self._next_index
+
+    @property
+    def last_drift(self) -> tuple[int, int] | None:
+        """Drift ``(x, y)`` of the last accepted frame, if any."""
+        return self._last_drift
+
+    @property
+    def last_acquired(self) -> Mapping[int, int]:
+        """Index of the last accepted frame in which each channel was acquired."""
+        return MappingProxyType(self._last_acquired)
+
+    def process(
+        self, frame: npt.NDArray[Any], *, acquired: Collection[int] | None = None
+    ) -> ProcessedFrame:
+        """
+        Preprocess one frame.
+
+        Parameters
+        ----------
+        frame : np.ndarray
+            Frame of shape ``(n_channels, y, x)``, either float with values in
+            [0, 1] or uint8/uint16/uint32 (rescaled like DeLTA's reader does).
+        acquired : Collection[int] | None
+            Channels actually acquired in this frame. Planes of other channels
+            are never read, so they may hold anything. Must include channel 0.
+            Defaults to all channels.
+
+        Returns
+        -------
+        ProcessedFrame
+            Drift estimate and preprocessed images of each ROI.
+
+        Raises
+        ------
+        ValueError
+            If `frame` has the wrong shape or values, or `acquired` is invalid.
+            The frame does not consume an index in that case.
+        TypeError
+            If `frame` has an unsupported dtype.
+        DriftMatchError
+            If the drift of the frame cannot be estimated reliably (see
+            `drift_check`). The frame consumes an index but nothing else
+            changes, so processing can continue with the next frame.
+        """  # ruff: ignore[docstring-extraneous-exception]
+        expected_shape = (self._n_channels, *self._frame_shape)
+        if frame.shape != expected_shape:
+            msg = f"Expected a frame of shape {expected_shape}, got {frame.shape}."
+            raise ValueError(msg)
+        channels = self._check_acquired(acquired)
+        planes = {c: _as_unit_float(frame[c], f"channel {c}") for c in channels}
+
+        index = self._next_index
+        self._next_index += 1
+
+        if self._angle is not None:
+            angle = self._angle
+            planes = {
+                c: imgops.affine_transform(p, angle=angle, order=1)
+                for c, p in planes.items()
+            }
+
+        drift = None
+        if self._drift_box is not None and self._template is not None:
+            drift = estimate_drift(planes[0], self._drift_box, self._template)
+            reasons = self._drift_check.reasons(drift, self._last_drift)
+            if reasons:
+                raise DriftMatchError(index, "; ".join(reasons), drift)
+            shift = drift.shift
+            planes = {
+                c: imgops.affine_transform(p, shift=shift, order=1)
+                for c, p in planes.items()
+            }
+            self._last_drift = shift
+
+        rois = tuple(
+            RoiFrame(
+                image=normalize_frame(crop(planes[0], box)),
+                fluo=MappingProxyType(
+                    {c: crop(planes[c], box) for c in channels if c != 0}
+                ),
+            )
+            for box in self._roi_boxes
+        )
+        for c in channels:
+            self._last_acquired[c] = index
+        return ProcessedFrame(
+            index=index, acquired=frozenset(channels), drift=drift, rois=rois
+        )
+
+    def _check_acquired(self, acquired: Collection[int] | None) -> tuple[int, ...]:
+        if acquired is None:
+            return tuple(range(self._n_channels))
+        channels = tuple(sorted(set(acquired)))
+        if 0 not in channels:
+            msg = (
+                "Channel 0 (phase contrast) must be acquired in every frame: it "
+                "drives drift correction and segmentation."
+            )
+            raise ValueError(msg)
+        invalid = [c for c in channels if not 0 <= c < self._n_channels]
+        if invalid:
+            msg = f"Unknown channel(s) {invalid}; frames have {self._n_channels}."
+            raise ValueError(msg)
+        return channels
+
+
+def _as_unit_float(image: npt.NDArray[Any], name: str) -> Image:
+    """
+    Return `image` as float32 with values in [0, 1].
+
+    Integer images are rescaled with :py:func:`delta.imgops.rescale_image`,
+    like DeLTA's reader does. Float images are checked and cast to float32.
+
+    Parameters
+    ----------
+    image : np.ndarray
+        Image to convert.
+    name : str
+        Name of the image, for error messages.
+
+    Returns
+    -------
+    Image
+        Float32 image with values in [0, 1].
+
+    Raises
+    ------
+    TypeError
+        If the dtype is not supported.
+    ValueError
+        If a float image has values outside [0, 1] or non-finite values.
+    """
+    if image.dtype.type in {np.uint8, np.uint16, np.uint32}:
+        return imgops.rescale_image(image)
+    if not np.issubdtype(image.dtype, np.floating):
+        msg = f"Unsupported dtype {image.dtype} for {name}; use float or uint8/16/32."
+        raise TypeError(msg)
+    if not np.isfinite(image).all() or image.min() < 0 or image.max() > 1:
+        msg = f"Float values of {name} must be finite and within [0, 1]."
+        raise ValueError(msg)
+    return image.astype(np.float32, copy=False)
