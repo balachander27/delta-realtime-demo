@@ -97,11 +97,19 @@ enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 module = ["delta", "delta.*"]
 follow_untyped_imports = true
 
+[[tool.mypy.overrides]]
+# Only used by the test-data fixture; its annotations are incomplete.
+module = ["pooch", "pooch.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 minversion = "9"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers"]
 xfail_strict = true
+markers = [
+    "movie: needs DeLTA's test movie (76 MB download on first use, then cached)",
+]
 
 [tool.coverage.run]
 source = ["delta_rt"]
