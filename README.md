@@ -177,7 +177,10 @@ redistributed.
 the tests set `KERAS_BACKEND=jax`.
 
 **CI.** [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs lint, types
-and tests as separate jobs. Coverage below 95% fails the tests job.
+and tests as separate jobs. The tests run twice: once with the core
+dependencies only, and once with the `demo` extra. The second run matters
+because napari's pytest plugin changes how log messages are formatted.
+Coverage below 95% fails either run.
 
 ## Layout
 

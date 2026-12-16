@@ -42,8 +42,19 @@ jobs:
       - run: uv run --no-sync mypy
 
   tests:
-    name: Tests (pytest)
+    name: Tests (pytest, ${{ matrix.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: core
+            extra-args: ""
+          # napari's pytest plugin replaces the logging LogRecord factory (log
+          # arguments that aren't int or float become str), so run the suite
+          # again with the demo extra installed.
+          - name: with demo extra
+            extra-args: --extra demo
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
@@ -54,5 +65,5 @@ jobs:
         with:
           path: ~/.cache/delta-realtime-demo
           key: delta-microscopy-3.0.0-sdist
-      - run: uv sync --locked
+      - run: uv sync --locked ${{ matrix.extra-args }}
       - run: uv run --no-sync pytest --cov --cov-report=term-missing
