@@ -4,6 +4,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+from delta import imgops
 from delta.config import Config, ModelConfig
 from delta.imgops import Image
 
@@ -84,3 +85,27 @@ def synthetic_texture(shape: tuple[int, int], seed: int = 0) -> Image:
     smooth -= smooth.min()
     smooth /= smooth.max()
     return np.asarray(0.1 + 0.8 * smooth, dtype=np.float32)
+
+
+def shift_image(image: Image, dx: int, dy: int) -> Image:
+    """
+    Move image content by an integer number of pixels.
+
+    Uses DeLTA's own `affine_transform` (replicated borders), so that the
+    drift DeLTA reports for the result is exactly ``(dx, dy)``.
+
+    Parameters
+    ----------
+    image : Image
+        2D image.
+    dx, dy : int
+        Displacement of the content along x and y.
+
+    Returns
+    -------
+    Image
+        Shifted image.
+    """
+    return np.asarray(
+        imgops.affine_transform(image, shift=(-dx, -dy), order=1), dtype=np.float32
+    )
