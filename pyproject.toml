@@ -115,6 +115,12 @@ follow_untyped_imports = true
 module = ["pooch", "pooch.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# The demo's GUI (scripts/demo.py, `demo` extra). napari ships no type
+# information, and need not be installed for the type check.
+module = ["napari", "napari.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 minversion = "9"
 testpaths = ["tests"]
