@@ -56,7 +56,15 @@ def test_flat_frame_gives_zeros_and_warns(caplog: pytest.LogCaptureFixture) -> N
     assert result.dtype == np.float32
     assert result.shape == frame.shape
     assert np.all(result == 0)
-    assert "zero dynamic range" in caplog.text
+    assert caplog.messages == [
+        "Image has zero dynamic range (all pixels equal 0.25); returning zeros."
+    ]
+    # Without napari installed the text check passes even for an np.float32
+    # argument, so check the type too: napari's LogRecord factory str()s
+    # anything that isn't a builtin number, which breaks %g.
+    (record,) = caplog.records
+    assert isinstance(record.args, tuple)
+    assert [type(arg) for arg in record.args] == [float]
 
 
 def test_delta_gives_nan_on_flat_frame() -> None:

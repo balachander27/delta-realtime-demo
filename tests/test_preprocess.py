@@ -245,7 +245,9 @@ def test_flat_roi_gives_zero_image(caplog: pytest.LogCaptureFixture) -> None:
         result = pre.process(np.full((2, *SHAPE), 0.3, dtype=np.float32))
 
     assert np.all(result.rois[0].image == 0)
-    assert "zero dynamic range" in caplog.text
+    assert caplog.messages == [
+        "Image has zero dynamic range (all pixels equal 0.3); returning zeros."
+    ]
 
 
 CHAMBERS = [

@@ -105,7 +105,9 @@ def normalize_frame(image: Image) -> Image:
     if high == low:
         LOGGER.warning(
             "Image has zero dynamic range (all pixels equal %g); returning zeros.",
-            low,
+            # A plain float, not np.float32: some LogRecord factories (napari's
+            # pytest plugin, for one) str() any other type, which breaks %g.
+            float(low),
         )
         return np.zeros(image.shape, dtype=np.float32)
     normalized: npt.NDArray[Any] = (image - low) / (high - low)
