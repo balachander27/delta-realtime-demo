@@ -13,8 +13,7 @@ Per-frame ("real-time") preprocessing and segmentation for
  
 ## Live demo
  
-<!-- Paste the uploaded video URL (https://github.com/user-attachments/assets/...)
-     on its own line here. -->
+https://github.com/user-attachments/assets/a65a60b6-67a6-4818-9da3-f55536e7bee4
  
 Raw frame (left), drift-corrected frame with cell labels (right), and the
 frame number, drift and latency in the corner. Frame 20 is blanked to show a
