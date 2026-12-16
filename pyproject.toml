@@ -30,6 +30,8 @@ dev = [
     "pytest>=9,<10",
     "pytest-cov>=7,<8",
     "ruff==0.17.6",
+    # Used directly by the tests to drive DeLTA's batch pipeline.
+    "xarray>=2024.9",
 ]
 
 [tool.hatch.version]
@@ -79,6 +81,7 @@ parametrize-names-type = "csv"
     "undocumented-public-method",
     "undocumented-public-function",
     "undocumented-public-package",
+    "docstring-missing-returns",
     "private-member-access",
 ]
 
@@ -97,7 +100,7 @@ follow_untyped_imports = true
 [tool.pytest.ini_options]
 minversion = "9"
 testpaths = ["tests"]
-addopts = ["-ra", "--strict-config", "--strict-markers", "--import-mode=importlib"]
+addopts = ["-ra", "--strict-config", "--strict-markers"]
 xfail_strict = true
 
 [tool.coverage.run]

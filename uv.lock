@@ -841,6 +841,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
+    { name = "xarray" },
 ]
 
 [package.metadata]
@@ -858,6 +859,7 @@ dev = [
     { name = "pytest", specifier = ">=9,<10" },
     { name = "pytest-cov", specifier = ">=7,<8" },
     { name = "ruff", specifier = "==0.17.6" },
+    { name = "xarray", specifier = ">=2024.9" },
 ]
 
 [[package]]
