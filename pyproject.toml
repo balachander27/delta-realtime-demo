@@ -1,0 +1,111 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "delta-realtime-demo"
+dynamic = ["version"]
+description = "Per-frame (real-time) preprocessing for DeLTA: a prototype of delta#125."
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Image Processing",
+]
+dependencies = [
+    "delta-microscopy[jax-cpu]==3.0.0",
+    "numpy>=2.1,<3",
+    # DeLTA depends on the headless build; `opencv-python` would install a
+    # second, conflicting `cv2` package.
+    "opencv-python-headless>=4.8,<5",
+]
+
+[dependency-groups]
+dev = [
+    "mypy==2.4.1",
+    "pooch>=1.8,<2",
+    "pre-commit>=4,<5",
+    "pytest>=9,<10",
+    "pytest-cov>=7,<8",
+    "ruff==0.17.6",
+]
+
+[tool.hatch.version]
+path = "src/delta_rt/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/delta_rt"]
+
+[tool.ruff]
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# Same rule selection as DeLTA itself.
+select = ["ALL"]
+ignore = [
+    # Use of assert detected
+    "assert",
+    # Magic values in comparisons
+    "magic-value-comparison",
+    # Copyright
+    "CPY",
+    # Too many things
+    "PLR09",
+    # Line too long (handled by the formatter)
+    "line-too-long",
+    # Rules that don't play well with ruff format
+    "missing-trailing-comma",
+    "single-line-implicit-string-concatenation",
+    "whitespace-before-punctuation",
+]
+preview = true
+
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.flake8-pytest-style]
+parametrize-names-type = "csv"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "undocumented-public-module",
+    "undocumented-public-class",
+    "undocumented-public-method",
+    "undocumented-public-function",
+    "undocumented-public-package",
+    "private-member-access",
+]
+
+[tool.mypy]
+strict = true
+python_version = "3.12"
+files = ["src", "tests"]
+warn_unreachable = true
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+
+[[tool.mypy.overrides]]
+# DeLTA is annotated but ships no `py.typed` marker.
+module = ["delta", "delta.*"]
+follow_untyped_imports = true
+
+[tool.pytest.ini_options]
+minversion = "9"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-config", "--strict-markers", "--import-mode=importlib"]
+xfail_strict = true
+
+[tool.coverage.run]
+source = ["delta_rt"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 95
+exclude_also = ["if TYPE_CHECKING:"]
