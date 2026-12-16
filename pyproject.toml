@@ -92,11 +92,16 @@ parametrize-names-type = "csv"
     "docstring-missing-returns",
     "private-member-access",
 ]
+"scripts/**/*.py" = [
+    # Command-line tools, not a package; they report on stdout.
+    "implicit-namespace-package",
+    "print",
+]
 
 [tool.mypy]
 strict = true
 python_version = "3.12"
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
 warn_unreachable = true
 enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
 
