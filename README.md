@@ -16,12 +16,12 @@ Per-frame ("real-time") preprocessing and segmentation for
 https://github.com/user-attachments/assets/a65a60b6-67a6-4818-9da3-f55536e7bee4
  
 Raw frame (left), drift-corrected frame with cell labels (right), and the
-frame number, drift and latency in the corner. Frame 20 is blanked to show a
+frame number, drift and latency in the corner. Frame 8 is blanked to show a
 skipped frame.
  
 ```sh
 uv sync --extra demo
-uv run python scripts/demo.py --blank-frame 20   # DeLTA's demo movie, 1 frame/s
+uv run python scripts/demo.py --frames 15 --blank-frame 8   # first 15 frames, 1 frame/s
 uv run python scripts/benchmark.py               # headless latency per stage
 ```
  
