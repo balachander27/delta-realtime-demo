@@ -72,8 +72,9 @@ from delta_rt.preprocess import DriftCheck, DriftMatchError, FramePreprocessor
 from delta_rt.segment import FrameSegmenter, mothermachine_config, store_segmentation
  
 config = mothermachine_config()
-pre = FramePreprocessor.from_reference(reference, config, n_channels=2,
-                                       drift_check=DriftCheck(max_step=5))
+pre = FramePreprocessor.from_reference(
+    reference, config, n_channels=2, drift_check=DriftCheck(max_step=5)
+)
 segmenter = FrameSegmenter.from_config(config)
 buffers = FrameBuffers.for_preprocessor(pre)
  
@@ -101,3 +102,4 @@ uv run ruff check . && uv run mypy
 ```
  
 MIT, the same as DeLTA.
+ 
